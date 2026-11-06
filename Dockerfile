@@ -1,34 +1,37 @@
 # --- mongodb-tools build stage ------------------------------------------------
 # Every prebuilt mongodump/mongorestore (Alpine's mongodb-tools 100.14.1-r3,
-# upstream releases through 100.19.1) still embeds golang.org/x/crypto < 0.56.0
-# (CVE-2026-56855, CVE-2026-78662 et al.), golang.org/x/net < 0.60.0
-# (CVE-2026-39821, CVE-2026-78663 et al.) and github.com/klauspost/compress < 1.18.7
-# (GHSA-259r-337f-4rfw), so scanners flag the image no matter which package
-# we install. Build the two tools we actually ship from the latest release
-# tag with those modules bumped to the fixed versions. Drop this stage and
-# return to `apk add mongodb-tools` once a fixed package ships.
+# upstream releases through 100.20.1) still embeds golang.org/x/net < 0.62.0
+# (CVE-2026-78661, CVE-2026-97045) and golang.org/x/crypto with openpgp
+# (GO-2026-5932), so scanners flag the image no matter which package we
+# install. Build the two tools we actually ship from the latest release tag
+# with those modules bumped to the fixed versions. Drop this stage and return
+# to `apk add mongodb-tools` once a fixed package ships.
 #
-# GO-2026-5932 (golang.org/x/crypto/openpgp is unmaintained) has no fixed
-# version, so it stays reported for as long as x/crypto is a dependency at
-# all. Nothing here imports openpgp -- `go mod vendor` does not pull it in and
-# it is absent from both binaries -- so the report is module-level noise.
 # Pin the patch release explicitly: a floating minor tag let an older
 # toolchain get baked in, and older Go stdlibs are flagged for
 # CVE-2026-39821 (net/http's vendored x/net/idna), CVE-2026-33818
 # (encoding/asn1), CVE-2026-56859 (encoding/xml), CVE-2026-56853
-# (net/http), CVE-2026-56862 (crypto/tls) and, below 1.27.2,
-# CVE-2026-56857, CVE-2026-78663 et al. A 1.26+ toolchain is also a
-# hard requirement now: x/crypto v0.56.0 declares `go 1.26.0`, which a 1.25
-# toolchain refuses to build. Bump this when a newer patch release lands.
-FROM golang:1.27.2-alpine AS mongo-tools
+# (net/http), CVE-2026-56862 (crypto/tls), CVE-2026-56857,
+# CVE-2026-78663 et al. and, below 1.27.3, CVE-2026-111943. A 1.26+
+# toolchain is also a hard requirement: x/crypto v0.56.0+ declares
+# `go 1.26.0`, which a 1.25 toolchain refuses to build. Bump this when a
+# newer patch release lands.
+FROM golang:1.27.3-alpine AS mongo-tools
 RUN apk add --no-cache git
-ARG MONGO_TOOLS_VERSION=100.17.0
+# 100.20.1 already ships github.com/klauspost/compress v1.20.3, x/crypto
+# v0.58.0, x/net v0.61.0 and x/text v0.43.0. 100.20.0 dropped support for
+# MongoDB servers < 4.2.
+ARG MONGO_TOOLS_VERSION=100.20.1
 RUN git clone --depth 1 --branch ${MONGO_TOOLS_VERSION} https://github.com/mongodb/mongo-tools.git /src
 WORKDIR /src
-# The repo vendors its dependencies, so re-vendor after the bump. x/net
-# v0.60.0 requires x/crypto v0.57.0 and x/text v0.42.0, so those move with it.
-RUN go get golang.org/x/crypto@v0.57.0 golang.org/x/net@v0.60.0 golang.org/x/text@v0.42.0 \
-        github.com/klauspost/compress@v1.18.7 \
+# The repo vendors its dependencies, so re-vendor after the bump.
+# GO-2026-5932 (x/crypto/openpgp is unmaintained) is only fixed by the
+# untagged x/crypto commit that moves openpgp into its own module, hence the
+# pseudo-version; switch to the next tagged x/crypto release once it exists.
+# mongo-tools doesn't import openpgp, and the packages it uses from x/net
+# (http2, hpack, httpguts, idna) are unchanged in v0.62.0.
+RUN go get golang.org/x/net@v0.62.0 \
+        golang.org/x/crypto@v0.58.1-0.20261009181718-2f1f834330b2 \
     && go mod vendor
 # -X main.VersionStr mirrors what upstream's release build injects, so
 # `mongodump --version` stays meaningful.
@@ -40,9 +43,11 @@ RUN CGO_ENABLED=0 go build -trimpath \
         -o /out/mongorestore ./mongorestore/main
 
 # --- runtime image --------------------------------------------------------------
-# node:current tracks the latest Node.js release line, which can ship breaking
-# changes; node:lts pins to the active LTS line for a more stable production base.
-FROM node:lts-alpine
+# Pinned to the Node 24 line: node:lts moved to Node 26 on 2026-10-28, and a
+# major Node upgrade should be a deliberate change, not a side effect of a
+# rebuild. Pin the patch release so a cached base can't keep a version with
+# known CVEs (24.21.0: BSA-2026-105481 et al., fixed in 24.22.1).
+FROM node:24.22.2-alpine3.24
 
 # Pull the latest Alpine security patches at build time, then install
 # util-linux (provides `ionice`, needed when
@@ -50,11 +55,18 @@ FROM node:lts-alpine
 # `nice -n 19 ionice -c 3 …`). `nice` itself ships with busybox so no extra
 # package is needed for the CPU-priority side. Rebuild the image periodically
 # to pick up new CVE fixes from the upstream Alpine repos.
-# zlib is pinned to a floor because the base image still ships 1.3.2-r0
-# (CVE-2026-85091) and a cached `apk upgrade` layer can silently keep it.
+# zlib 1.4-r0 (CVE-2026-4738) and musl 1.2.6-r6 (CVE-2026-107891) are only
+# in Alpine edge so far; 3.24 still has zlib 1.3.2-r1 and musl 1.2.6-r3.
+# Pull just those (plus musl-utils, built from the same musl source package)
+# from edge in a separate `apk add`, so util-linux and everything else stay
+# on the stable branch. They depend only on libc and keep their sonames
+# (libz.so.1, libc.musl-*.so.1). Drop the edge repository once 3.24 ships
+# the fixed versions.
 RUN apk update \
     && apk upgrade --no-cache \
-    && apk add --no-cache util-linux 'zlib>=1.3.2-r1'
+    && apk add --no-cache util-linux \
+    && apk add --no-cache --repository=https://dl-cdn.alpinelinux.org/alpine/edge/main \
+        'zlib>=1.4-r0' 'musl>=1.2.6-r6' 'musl-utils>=1.2.6-r6'
 
 # mongodump/mongorestore built above with patched Go modules.
 COPY --from=mongo-tools /out/mongodump /out/mongorestore /usr/local/bin/
