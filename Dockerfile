@@ -12,11 +12,12 @@
 # CVE-2026-39821 (net/http's vendored x/net/idna), CVE-2026-33818
 # (encoding/asn1), CVE-2026-56859 (encoding/xml), CVE-2026-56853
 # (net/http), CVE-2026-56862 (crypto/tls), CVE-2026-56857,
-# CVE-2026-78663 et al. and, below 1.27.3, CVE-2026-111943. A 1.26+
+# CVE-2026-78663 et al., below 1.27.3 CVE-2026-111943 and, below 1.27.4,
+# CVE-2026-97054. A 1.26+
 # toolchain is also a hard requirement: x/crypto v0.56.0+ declares
 # `go 1.26.0`, which a 1.25 toolchain refuses to build. Bump this when a
 # newer patch release lands.
-FROM golang:1.27.3-alpine AS mongo-tools
+FROM golang:1.27.4-alpine AS mongo-tools
 RUN apk add --no-cache git
 # 100.20.1 already ships github.com/klauspost/compress v1.20.3, x/crypto
 # v0.58.0, x/net v0.61.0 and x/text v0.43.0. 100.20.0 dropped support for
@@ -46,8 +47,9 @@ RUN CGO_ENABLED=0 go build -trimpath \
 # Pinned to the Node 24 line: node:lts moved to Node 26 on 2026-10-28, and a
 # major Node upgrade should be a deliberate change, not a side effect of a
 # rebuild. Pin the patch release so a cached base can't keep a version with
-# known CVEs (24.21.0: BSA-2026-105481 et al., fixed in 24.22.1).
-FROM node:24.22.2-alpine3.24
+# known CVEs (24.21.0: BSA-2026-105481 et al., fixed in 24.22.1; 24.22.2:
+# CVE-2026-123863 et al., fixed in 24.22.3).
+FROM node:24.22.3-alpine3.24
 
 # Pull the latest Alpine security patches at build time, then install
 # util-linux (provides `ionice`, needed when
@@ -57,6 +59,8 @@ FROM node:24.22.2-alpine3.24
 # to pick up new CVE fixes from the upstream Alpine repos.
 # zlib 1.4-r0 (CVE-2026-4738) and musl 1.2.6-r6 (CVE-2026-107891) are only
 # in Alpine edge so far; 3.24 still has zlib 1.3.2-r1 and musl 1.2.6-r3.
+# Likewise libssl3/libcrypto3 3.5.9-r1 (CVE-2026-107496, CVE-2026-88822 et
+# al.); 3.24 still has 3.5.9-r0.
 # Pull just those (plus musl-utils, built from the same musl source package)
 # from edge in a separate `apk add`, so util-linux and everything else stay
 # on the stable branch. They depend only on libc and keep their sonames
@@ -66,7 +70,8 @@ RUN apk update \
     && apk upgrade --no-cache \
     && apk add --no-cache util-linux \
     && apk add --no-cache --repository=https://dl-cdn.alpinelinux.org/alpine/edge/main \
-        'zlib>=1.4-r0' 'musl>=1.2.6-r6' 'musl-utils>=1.2.6-r6'
+        'zlib>=1.4-r0' 'musl>=1.2.6-r6' 'musl-utils>=1.2.6-r6' \
+        'libssl3>=3.5.9-r1' 'libcrypto3>=3.5.9-r1'
 
 # mongodump/mongorestore built above with patched Go modules.
 COPY --from=mongo-tools /out/mongodump /out/mongorestore /usr/local/bin/
