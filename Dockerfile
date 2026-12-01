@@ -59,19 +59,26 @@ FROM node:24.22.3-alpine3.24
 # to pick up new CVE fixes from the upstream Alpine repos.
 # zlib 1.4-r0 (CVE-2026-4738) and musl 1.2.6-r6 (CVE-2026-107891) are only
 # in Alpine edge so far; 3.24 still has zlib 1.3.2-r1 and musl 1.2.6-r3.
-# Likewise libssl3/libcrypto3 3.5.9-r1 (CVE-2026-107496, CVE-2026-88822 et
-# al.); 3.24 still has 3.5.9-r0.
+# Likewise busybox 1.38.0-r9 (CVE-2026-140044): 3.24 only has the backport
+# 1.37.0-r32, which Docker Scout still flags, so take busybox,
+# busybox-binsh and ssl_client (all built from the busybox source package)
+# from edge too.
 # Pull just those (plus musl-utils, built from the same musl source package)
 # from edge in a separate `apk add`, so util-linux and everything else stay
-# on the stable branch. They depend only on libc and keep their sonames
-# (libz.so.1, libc.musl-*.so.1). Drop the edge repository once 3.24 ships
-# the fixed versions.
+# on the stable branch. They depend only on libc (ssl_client also on
+# libssl3/libcrypto3) and keep their sonames (libz.so.1,
+# libc.musl-*.so.1). Drop the edge repository once 3.24 ships the fixed
+# versions.
+# libssl3/libcrypto3 >= 3.5.9-r2 (CVE-2026-107493, CVE-2026-124709) are in
+# 3.24 now, so they come from the stable branch; the version constraint
+# makes the build fail instead of shipping an older cached package.
 RUN apk update \
     && apk upgrade --no-cache \
     && apk add --no-cache util-linux \
+        'libssl3>=3.5.9-r2' 'libcrypto3>=3.5.9-r2' \
     && apk add --no-cache --repository=https://dl-cdn.alpinelinux.org/alpine/edge/main \
         'zlib>=1.4-r0' 'musl>=1.2.6-r6' 'musl-utils>=1.2.6-r6' \
-        'libssl3>=3.5.9-r1' 'libcrypto3>=3.5.9-r1'
+        'busybox>=1.38.0-r9' 'busybox-binsh>=1.38.0-r9' 'ssl_client>=1.38.0-r9'
 
 # mongodump/mongorestore built above with patched Go modules.
 COPY --from=mongo-tools /out/mongodump /out/mongorestore /usr/local/bin/
