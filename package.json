@@ -7,7 +7,7 @@
     "openinc-crashsafe": "src/index.js"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=20.19.0"
   },
   "scripts": {
     "start": "node src/index.js",
@@ -21,7 +21,7 @@
     "commander": "^12.1.0",
     "dotenv": "^16.4.5",
     "g": "^2.0.1",
-    "mongodb": "^6.6.2",
+    "mongodb": "^7.10.0",
     "node-cron": "^4.6.0",
     "pino": "^9.2.0",
     "pino-pretty": "^11.2.1"

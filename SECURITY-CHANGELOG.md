@@ -10,6 +10,14 @@ Behobene und offene Sicherheitslücken in den Abhängigkeiten von crashsafe. Aus
 | ----- | ----- |
 | busybox, busybox-binsh, ssl_client, zlib, musl, musl-utils aus Alpine edge | Die Fix-Versionen kommen aus `alpine/edge/main`, weil Alpine 3.24 sie nicht (busybox 1.38.0-r9, musl ≥ 1.2.6-r6) bzw. bei Einführung nicht hatte. Die edge-Quelle im `Dockerfile` entfernen, sobald 3.24 die Versionen ausliefert und Docker Scout sie akzeptiert. |
 
+## 2026-12-09 · Commit folgt
+
+Anlass: Docker-Scout-Scan von `openinc/crashsafe:latest` vom 09.12.2026. Der MongoDB-Treiber wurde als direkte Abhängigkeit per Major-Update von 6.21.0 auf 7.10.0 gehoben (mit bson 7.3.4 und mongodb-connection-string-url 7.0.3). Weil Treiber v7 Node.js ≥ 20.19.0 voraussetzt, steht das jetzt in `engines` und in der README (das Image nutzt Node 24). Code-Anpassung in `src/restore.js`: `Collection.drop()` liefert seit v7 `false`, statt bei fehlender Collection `NamespaceNotFound` zu werfen. Gezählt wird deshalb über den Rückgabewert, die nicht mehr erreichbaren `catch`-Zweige sind entfernt.
+
+- **mongodb** 6.21.0 → 7.10.0
+  - CVE-2026-126837 · kritisch · Incorrect Behavior Order: Validate Before Canonicalize ([GHSA-qmhq-mh7j-xr7c](https://github.com/advisories/GHSA-qmhq-mh7j-xr7c))
+  - CVE-2026-119179 · hoch · Sensitive Information in Resource Not Removed Before Reuse ([GHSA-77w5-j825-v4qm](https://github.com/advisories/GHSA-77w5-j825-v4qm))
+
 ## 2026-12-01 · a30075e
 
 Anlass: Docker-Scout-Scan von `openinc/crashsafe:latest` vom 01.12.2026. libssl3/libcrypto3 kommen jetzt mit Mindestversion aus dem stabilen Alpine-3.24-Zweig statt aus edge; busybox, busybox-binsh und ssl_client werden aus Alpine edge auf 1.38.0-r9 gehoben, weil Docker Scout den 3.24-Backport 1.37.0-r32 weiterhin als verwundbar meldet. Code-Anpassungen waren nicht nötig, nur das `Dockerfile` wurde geändert.

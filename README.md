@@ -21,7 +21,7 @@ A robust Node.js daemon + CLI for **incremental MongoDB backups** using native `
 
 ## Requirements
 
-- **Node.js** >= 18.0.0
+- **Node.js** >= 20.19.0
 - **MongoDB Database Tools**: `mongodump` and `mongorestore` must be installed and available in your `PATH`.
 
 ---

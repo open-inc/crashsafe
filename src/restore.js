@@ -187,16 +187,13 @@ async function replayEntry(entry, dir, db, opts = {}) {
         if (fs.existsSync(trackingPath)) {
             const trackingData = EJSON.parse(fs.readFileSync(trackingPath, 'utf8'));
             for (const trackOp of trackingData) {
-                // Collection-level drop: drop the whole collection. NamespaceNotFound
-                // is tolerated because the collection may not exist yet at this point
+                // Collection-level drop: drop the whole collection. A missing
+                // collection is tolerated because it may not exist yet at this point
                 // in a PITR replay (e.g. it was dropped before being recreated).
+                // Since driver v7, drop() returns false instead of throwing
+                // NamespaceNotFound, so only count drops that actually happened.
                 if (trackOp.op === 'drop') {
-                    try {
-                        await db.collection(trackOp.collection).drop();
-                        totalDeletes++;
-                    } catch (err) {
-                        if (err?.codeName !== 'NamespaceNotFound') throw err;
-                    }
+                    if (await db.collection(trackOp.collection).drop()) totalDeletes++;
                     continue;
                 }
                 const coll = db.collection(trackOp.collection);
@@ -443,12 +440,8 @@ async function swapSidecarToLive(client, sidecarName, liveName, droppedCollectio
     let propagatedDrops = 0;
     for (const collName of liveOnly) {
         if (!droppedCollections.includes(collName)) continue;
-        try {
-            await liveDb.collection(collName).drop();
-            propagatedDrops++;
-        } catch (err) {
-            if (err?.codeName !== 'NamespaceNotFound') throw err;
-        }
+        // drop() returns false (driver v7+) if the collection is already gone.
+        if (await liveDb.collection(collName).drop()) propagatedDrops++;
     }
 
     return { swapped, propagatedDrops };
