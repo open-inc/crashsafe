@@ -48,8 +48,9 @@ RUN CGO_ENABLED=0 go build -trimpath \
 # major Node upgrade should be a deliberate change, not a side effect of a
 # rebuild. Pin the patch release so a cached base can't keep a version with
 # known CVEs (24.21.0: BSA-2026-105481 et al., fixed in 24.22.1; 24.22.2:
-# CVE-2026-123863 et al., fixed in 24.22.3).
-FROM node:24.22.3-alpine3.24
+# CVE-2026-123863 et al., fixed in 24.22.3; 24.22.3: CVE-2026-143941 et al.,
+# fixed in 24.24.0).
+FROM node:24.24.0-alpine3.24
 
 # Pull the latest Alpine security patches at build time, then install
 # util-linux (provides `ionice`, needed when
