@@ -10,7 +10,7 @@ Behobene und offene Sicherheitslücken in den Abhängigkeiten von crashsafe. Aus
 | ----- | ----- |
 | busybox, busybox-binsh, ssl_client, zlib, musl, musl-utils aus Alpine edge | Die Fix-Versionen kommen aus `alpine/edge/main`, weil Alpine 3.24 sie nicht (busybox 1.38.0-r9, musl ≥ 1.2.6-r6) bzw. bei Einführung nicht hatte. Die edge-Quelle im `Dockerfile` entfernen, sobald 3.24 die Versionen ausliefert und Docker Scout sie akzeptiert. |
 
-## 2026-12-13 · Commit folgt
+## 2026-12-13 · bb6cc19
 
 Anlass: Docker-Scout-Scan von `openinc/crashsafe:latest` vom 13.12.2026. Das Basis-Image der Runtime-Stage wurde von `node:24.22.3-alpine3.24` auf `node:24.24.0-alpine3.24` gehoben (neuester Node-24-Patch, Alpine bleibt 3.24). Code-Anpassungen waren nicht nötig, nur das `Dockerfile` wurde geändert.
 
